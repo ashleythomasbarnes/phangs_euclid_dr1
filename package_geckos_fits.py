@@ -29,6 +29,137 @@ BANDS = {'VIS': ('VIS', 'I_E', '0.53-0.92 µm'), 'Y': ('NIR_Y', 'Y_E', '0.95-1.2
          'J': ('NIR_J', 'J_E', '1.17-1.57 µm'), 'H': ('NIR_H', 'H_E', '1.52-2.02 µm')}
 CONTACT = 'Ashley Barnes (ESO)'
 
+# --------------------------------------------------------------------------------------------- standalone RGB code
+# The package carries the RGB code too, copied out of euclid_tools.py at packaging time so it always matches the
+# images: euclid_rgb.py (the functions) and make_rgb_images.py (settings + driver, reads the packaged FITS).
+RGB_FUNCS = ('fill_small_holes', 'fill_from_reference', '_smooth_nan', 'flatten_colour', 'clip_middle_band',
+             'make_rgb', 'colour_on_grey')
+
+RGB_MODULE_HEAD = '''"""
+Euclid RGB functions (R = H_E, G = Y_E, B = I_E), copied unchanged from euclid_tools.py in
+https://github.com/ashleythomasbarnes/phangs_euclid_dr1 on {today}. Used by make_rgb_images.py.
+
+Inputs are dicts of 2-D images on one pixel grid, keyed 'H', 'Y', 'VIS', in uJy/pixel with NaN for no data.
+  make_rgb        asinh RGB (white/black points, saturation, colour fading in faint outskirts, hole filling)
+  colour_on_grey  colour galaxy on an inverted-greyscale sky that shows faint light
+Everything here is for display only.
+"""
+
+import numpy as np
+from astropy.nddata import block_reduce
+from astropy.stats import sigma_clipped_stats
+
+BANDS = {{'H': 'NIR_H', 'Y': 'NIR_Y', 'VIS': 'VIS'}}   # channel order R, G, B
+
+# Typical bright-region flux ratios (uJy) of galaxies with clean data, relative to VIS: used to put the bands on a
+# common footing in colour_on_grey and flatten_colour.
+REF_COLOUR = {ref_colour!r}
+REF_RANGE = {ref_range!r}
+'''
+
+DRIVER = '''"""
+Make the Euclid colour images of {gal} from the FITS files in this folder.
+
+  python make_rgb_images.py                 # writes {gal}_rgb*.png and {gal}_rgbgrey*.png here
+  python make_rgb_images.py --outdir out
+
+Needs numpy, scipy, astropy, matplotlib. All settings are below; the functions are in euclid_rgb.py.
+These are the settings used for the preview images, so an unchanged run reproduces them (up to the previews having
+been made from a version of the same data resampled onto a galaxy-centred grid).
+"""
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from astropy.io import fits
+from astropy.wcs import WCS
+
+import euclid_rgb as er
+
+HERE = Path(__file__).resolve().parent
+FILES = {{'H': '{gal}_euclid_HE.fits', 'Y': '{gal}_euclid_YE.fits', 'VIS': '{gal}_euclid_IE.fits'}}  # R, G, B
+PIXSCALE = 0.1                     # arcsec/pixel of the MER grid
+
+# --- colour image (er.make_rgb) -----------------------------------------------------------------------------------
+# black_sigma       black point in units of sky noise (negative: sky a little above black)
+# white_percentile  white point: this percentile of all pixel values, common to the three channels
+# soften            asinh knee: white / soften is where the stretch turns from linear to logarithmic
+# saturation        colour boost about the luminance
+# colour_sigma      fade colour to grey below these multiples of sky noise (fully grey below the first)
+# weights           per-band flux multipliers (the colour balance)
+# fill_vis_from_y   fill masked VIS patches from Y (the one beside the disk)
+# local_thin_fill   fill long thin NISP holes with the local band ratio
+RGB_KW = {rgb_kw}
+FLATTEN_ARCSEC = {flatten}         # large-scale colour flattening (None = off; it leaves fringes on thin disks)
+FLATTEN_OWN_COLOUR = {flatten_own}
+
+# --- colour on inverted-grey sky (er.colour_on_grey) ---------------------------------------------------------------
+# grey_black_sigma    the grey sky turns fully black at this multiple of the (smoothed) sky noise
+# grey_smooth_arcsec  smoothing of the grey layer
+# blend_range         galaxy brightness range (0-1) over which grey turns into colour
+GREY_KW = {grey_kw}
+
+
+def load():
+    images, header = {{}}, None
+    for band, name in FILES.items():
+        with fits.open(HERE / name) as hdul:
+            hdr = hdul[0].header
+            data = hdul[0].data.astype(float) * hdr['UJY_ADU']     # native units -> uJy/pixel
+        data[data == 0] = np.nan                                     # 0 = no data in the MER mosaics
+        images[band] = data
+        header = header or hdr
+    return images, WCS(header).celestial
+
+
+def save(img, wcs, stem, title, outdir):
+    fig = plt.figure(figsize=(9, 9))
+    ax = fig.add_subplot(projection=wcs)
+    ax.imshow(img, origin='lower')
+    ax.coords[0].set_axislabel('RA')
+    ax.coords[1].set_axislabel('Dec')
+    ax.set_title(title, fontsize=10)
+    fig.savefig(outdir / f'{{stem}}.png', dpi=200, bbox_inches='tight')
+    plt.close(fig)
+    plt.imsave(outdir / f'{{stem}}_noaxes.png', np.clip(img[::-1], 0, 1))     # full resolution, no axes
+    print(f'-> {{outdir / stem}}.png, {{stem}}_noaxes.png')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--outdir', default=str(HERE))
+    args = ap.parse_args()
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    images, wcs = load()
+    rgb = er.make_rgb(images, **RGB_KW, flatten_arcsec=FLATTEN_ARCSEC, flatten_own_colour=FLATTEN_OWN_COLOUR,
+                      pixscale=PIXSCALE)
+    title = '{label}  Euclid DR1   R: H$_E$  G: Y$_E$  B: I$_E$'
+    save(rgb, wcs, '{gal}_rgb', title, outdir)
+    save(er.colour_on_grey(images, rgb, PIXSCALE, **GREY_KW), wcs, '{gal}_rgbgrey', title, outdir)
+
+
+if __name__ == '__main__':
+    main()
+'''
+
+
+def write_rgb_code(out, name):
+    import inspect
+    import pprint
+    import make_phangs_rgb as mp
+    head = RGB_MODULE_HEAD.format(today=date.today().isoformat(), ref_colour=et.REF_COLOUR, ref_range=et.REF_RANGE)
+    body = '\n\n'.join(inspect.getsource(getattr(et, f)) for f in RGB_FUNCS)
+    (out / 'euclid_rgb.py').write_text(head + '\n\n' + body)
+    flat, own = mg.FLATTEN_OVERRIDE.get(name, mg.FLATTEN)
+    kw = pprint.pformat(mg.RGB_KW, sort_dicts=False, width=100).replace('\n', '\n          ')
+    (out / 'make_rgb_images.py').write_text(DRIVER.format(
+        gal=name, label=name.upper(), rgb_kw=kw, flatten=flat, flatten_own=own, grey_kw=repr(mp.GREY_KW)))
+
 
 def tile_files(tile_index):
     """{band: (server path, release)} for every Euclid band of one tile, from the cached DR1 tile list."""
@@ -138,6 +269,7 @@ def package(name, half_size=None):
         src = mg.OUT_PNG / f'{name}_euclid_{p}.png'
         if src.exists():
             shutil.copy(src, out / f'{name}_euclid_{p}_preview.png')
+    write_rgb_code(out, name)
     (out / 'README.md').write_text(readme(name, crow, c, h, k, info, vis_hole))
 
     zpath = PKG_DIR / f'{stem}.zip'
@@ -202,6 +334,19 @@ Code: https://github.com/ashleythomasbarnes/phangs_euclid_dr1 (`package_geckos_f
 
 - `{name}_euclid_rgb_preview.png`, `{name}_euclid_rgbgrey_preview.png`: colour previews (R = H_E, G = Y_E,
   B = I_E) for orientation only. These use display-only corrections, so don't measure anything from them.
+- `make_rgb_images.py`, `euclid_rgb.py`: the code that makes those colour images, to rerun or modify (below).
+
+## Making the colour images yourself
+
+    python make_rgb_images.py                # writes {name}_rgb.png, {name}_rgbgrey.png (+ _noaxes) here
+    python make_rgb_images.py --outdir out
+
+Needs numpy, scipy, astropy and matplotlib. `make_rgb_images.py` reads the I_E, Y_E and H_E files in this folder
+(J_E is not used), converts them to uJy/pixel, and has every setting at the top with a comment: black and white
+points, asinh softening, saturation, band weights (colour balance), the fading of colour in faint outskirts, hole
+filling, and the inverted-grey style. `euclid_rgb.py` holds the functions, copied unchanged from the repository.
+An unchanged run reproduces the previews; they were made from the same data resampled onto a galaxy-centred grid, so
+the field and pixel grid differ very slightly. To change the colour mapping, swap the files in `FILES`.
 
 ## Data
 

@@ -74,7 +74,9 @@ Same images for the GECKOS edge-on sample (master catalogue `data/geckos_masterc
   arc crosses ESO 079-003's disk next to the bright star and came out grey).
 - Sharing FITS with GECKOS: `package_geckos_fits.py <gal>` writes `output_geckos/package/<gal>_euclid_dr1/` and a
   zip: native MER cutouts in I_E, Y_E, J_E, H_E (no resampling, original units and headers plus provenance keywords),
-  a README for the recipients and the colour previews. It re-downloads any band that comes back with extra zeros.
+  a README for the recipients, the colour previews, and a standalone copy of the RGB code with the GECKOS settings
+  (`make_rgb_images.py` + `euclid_rgb.py`, copied from `euclid_tools.py` at packaging time). It re-downloads any band
+  that comes back with extra zeros.
 - Not fixable here: a blob masked in all bands south of ESO 079-003, and a thin VIS-masked line along that star's spike.
 
 Download robustness (`euclid_tools.py`, applies to PHANGS too): the cutout service sometimes returns a valid but
