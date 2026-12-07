@@ -11,6 +11,7 @@ output_geckos/fits/
 output_geckos/png/
 output_geckos/figures/
 output_geckos/tmp_raw/
+output_geckos/package/
 
 # Never commit FITS files
 *.fits

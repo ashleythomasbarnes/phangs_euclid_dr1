@@ -72,6 +72,9 @@ Same images for the GECKOS edge-on sample (master catalogue `data/geckos_masterc
   `fill_vis_from_y` fills masked VIS patches from Y (a 13" one beside ESO 120-016's disk is masked in VIS only);
   `local_thin_fill` fills long NISP ghost arcs with the local H/VIS, Y/VIS ratio instead of one ratio per hole (an
   arc crosses ESO 079-003's disk next to the bright star and came out grey).
+- Sharing FITS with GECKOS: `package_geckos_fits.py <gal>` writes `output_geckos/package/<gal>_euclid_dr1/` and a
+  zip: native MER cutouts in I_E, Y_E, J_E, H_E (no resampling, original units and headers plus provenance keywords),
+  a README for the recipients and the colour previews. It re-downloads any band that comes back with extra zeros.
 - Not fixable here: a blob masked in all bands south of ESO 079-003, and a thin VIS-masked line along that star's spike.
 
 Download robustness (`euclid_tools.py`, applies to PHANGS too): the cutout service sometimes returns a valid but
